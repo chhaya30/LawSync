@@ -2,6 +2,22 @@ import { build } from 'esbuild'
 import { mkdir, rm, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
+const isVercel = Boolean(process.env.VERCEL)
+const isVercelProd = isVercel && (process.env.VERCEL_ENV === 'production' || !process.env.VERCEL_ENV)
+const rawApiUrl = (process.env.VITE_API_URL || '').trim()
+
+if (isVercel && !rawApiUrl) {
+  console.error('ERROR: VITE_API_URL is required when building on Vercel.')
+  process.exit(1)
+}
+
+if (isVercelProd && /(localhost|127\.0\.0\.1)/i.test(rawApiUrl)) {
+  console.error(`ERROR: VITE_API_URL cannot point to localhost or 127.0.0.1 in a Vercel production build (got "${rawApiUrl}").`)
+  process.exit(1)
+}
+
+const apiUrl = rawApiUrl || 'http://127.0.0.1:8001/api/v1'
+
 const root = process.cwd()
 const dist = resolve(root, 'dist')
 await rm(dist, { recursive: true, force: true })
@@ -17,7 +33,7 @@ await build({
   format: 'esm',
   jsx: 'automatic',
   define: {
-    'import.meta.env.VITE_API_URL': JSON.stringify(process.env.VITE_API_URL || 'http://127.0.0.1:8001/api/v1'),
+    'import.meta.env.VITE_API_URL': JSON.stringify(apiUrl),
   },
   outfile: resolve(dist, 'assets/app.js'),
   logLevel: 'info',

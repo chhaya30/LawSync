@@ -29,16 +29,11 @@ class Settings(BaseSettings):
     COOKIE_DOMAIN: str | None = None
 
     MAX_UPLOAD_MB: int = 15
+    # Persistent local disk storage (on Render Persistent Disk: /var/data/lawsync/uploads)
+    STORAGE_BACKEND: str = "local"
+    STORAGE_LOCAL_PATH: str = ""
     UPLOAD_DIR: str = "../data/uploads"
     PROCESSED_DIR: str = "../data/processed"
-
-    # Storage backend: "local" (dev) or "r2" (Cloudflare R2 / S3-compatible production storage)
-    STORAGE_BACKEND: str = "local"
-    R2_ENDPOINT_URL: str = ""
-    R2_ACCESS_KEY_ID: str = ""
-    R2_SECRET_ACCESS_KEY: str = ""
-    R2_BUCKET_NAME: str = ""
-    R2_REGION: str = "auto"
 
     LOG_LEVEL: str = "INFO"
     EMBEDDING_MODEL: str = "sentence-transformers/all-mpnet-base-v2"
@@ -75,7 +70,8 @@ class Settings(BaseSettings):
     RETENTION_DAYS: int = 0
 
     REDIS_URL: str = "redis://redis:6379/0"
-    USE_WORKER: bool = True
+    # On Render with a single Persistent Disk, keep USE_WORKER=false so API + background processing share the disk.
+    USE_WORKER: bool = False
     WORKER_QUEUE: str = "lawsync"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -109,11 +105,14 @@ class Settings(BaseSettings):
 
     @property
     def upload_path(self) -> Path:
-        return (BASE_DIR / self.UPLOAD_DIR).resolve()
+        raw = (self.STORAGE_LOCAL_PATH or self.UPLOAD_DIR).strip()
+        p = Path(raw)
+        return p.resolve() if p.is_absolute() else (BASE_DIR / p).resolve()
 
     @property
     def processed_path(self) -> Path:
-        return (BASE_DIR / self.PROCESSED_DIR).resolve()
+        p = Path((self.PROCESSED_DIR or "../data/processed").strip())
+        return p.resolve() if p.is_absolute() else (BASE_DIR / p).resolve()
 
     @property
     def frontend_origins(self) -> list[str]:
@@ -135,10 +134,13 @@ class Settings(BaseSettings):
             errors.append("EVALUATOR_API_KEY must be set to a non-placeholder secret in production.")
         if self.effective_cookie_samesite == "none" and not self.effective_cookie_secure:
             errors.append("COOKIE_SECURE=true is required when COOKIE_SAMESITE=none.")
-        if self.STORAGE_BACKEND.strip().lower() == "r2":
-            for key in ("R2_ENDPOINT_URL", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_NAME"):
-                if not getattr(self, key, "").strip():
-                    errors.append(f"{key} is required when STORAGE_BACKEND=r2.")
+        if self.STORAGE_BACKEND.strip().lower() != "local":
+            errors.append("STORAGE_BACKEND must be 'local' (Render Persistent Disk).")
+        if self.USE_WORKER:
+            errors.append(
+                "USE_WORKER=true is not compatible with a single-service Render Persistent Disk; "
+                "set USE_WORKER=false so uploads and processing share the mounted disk."
+            )
         if errors:
             raise RuntimeError("Invalid production configuration: " + " | ".join(errors))
 
