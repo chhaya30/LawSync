@@ -1,4 +1,6 @@
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001/api/v1'
+const RAW_API = (import.meta.env.VITE_API_URL || '').trim()
+const API = (RAW_API || 'http://127.0.0.1:8001/api/v1').replace(/\/+$/, '')
+export const API_CONFIGURED = Boolean(RAW_API)
 export const API_DOCS_URL = API.replace(/\/api\/v1\/?$/, '') + '/docs'
 const protectedHeaders = () => ({})
 async function request(path, options={}) {

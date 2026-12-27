@@ -19,6 +19,7 @@ from app.schemas.document import DocumentSummary, DocumentOut, PageOut, EntityOu
 from app.schemas.search import SearchRequest, SearchResponse, SearchResult
 from app.schemas.ask import AskRequest
 from app.services.processor import process_document
+from app.services.storage import store_pdf, delete_pdf
 from app.retrieval.engine import keyword_search, semantic_search, rrf_fuse, rerank
 from app.rag.pipeline import answer_question
 from app.models.rag import RagEvent
@@ -45,8 +46,9 @@ def _set_session_cookie(response: JSONResponse, token: str):
         "legalmind_session",
         token,
         httponly=True,
-        secure=False,
-        samesite="lax",
+        secure=settings.effective_cookie_secure,
+        samesite=settings.effective_cookie_samesite,
+        domain=settings.COOKIE_DOMAIN or None,
         max_age=settings.AUTH_SESSION_TTL_SECONDS,
     )
     return response
@@ -132,7 +134,12 @@ def start_demo():
 @router.post("/auth/logout")
 def logout():
     response=JSONResponse({"authenticated":False,"role":None,"demo":False,"user":None})
-    response.delete_cookie("legalmind_session")
+    response.delete_cookie(
+        "legalmind_session",
+        secure=settings.effective_cookie_secure,
+        samesite=settings.effective_cookie_samesite,
+        domain=settings.COOKIE_DOMAIN or None,
+    )
     return response
 
 @router.get("/auth/me")
@@ -172,7 +179,8 @@ async def upload_document(background: BackgroundTasks, file: UploadFile = File(.
     if first[:5] != b"%PDF-":
         stored.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail={"error":"invalid_pdf_signature", "message":"File content is not a valid PDF signature."})
-    doc = Document(id=doc_id, filename=filename, title=Path(filename).stem, status="uploading", file_path=str(stored), file_size=total)
+    file_ref = store_pdf(doc_id, stored)
+    doc = Document(id=doc_id, filename=filename, title=Path(filename).stem, status="uploading", file_path=file_ref, file_size=total)
     db.add(doc); db.commit()
     if settings.USE_WORKER:
         try:
@@ -219,11 +227,10 @@ def delete_document(document_id: str, db: Session = Depends(get_db), role: str =
     doc = db.get(Document, document_id)
     if not doc:
         raise HTTPException(status_code=404, detail={"error":"not_found", "message":"Document not found."})
-    path = Path(doc.file_path)
+    file_ref = doc.file_path
     db.delete(doc)
     db.commit()
-    if path.exists():
-        path.unlink()
+    delete_pdf(file_ref)
     return {"deleted": True, "id": document_id}
 
 

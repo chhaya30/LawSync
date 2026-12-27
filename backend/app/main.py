@@ -7,13 +7,8 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.logging import configure_logging, RequestIdMiddleware, request_id_ctx
 from app.api.routes import router
-from app.db.session import engine
-from app.models.user import User
 
-try:
-    User.__table__.create(bind=engine, checkfirst=True)
-except Exception:
-    pass
+settings.validate_production()
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, limit=60):
@@ -21,7 +16,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if request.method == "OPTIONS" or request.url.path.endswith("/health"):
             return await call_next(request)
-        key=request.client.host if request.client else "unknown"; now=time.monotonic(); q=self.hits[key]
+        forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        key = forwarded or (request.client.host if request.client else "unknown")
+        now=time.monotonic(); q=self.hits[key]
         while q and now-q[0] >= self.window: q.popleft()
         if len(q) >= self.limit:
             return JSONResponse(status_code=429, content={"error":"rate_limited","message":"Too many requests. Please retry later.","request_id":request_id_ctx.get()})

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 from app.models.document import Document, DocumentPage, Entity, Section, Chunk
 from app.services.pdf_service import extract_pdf
+from app.services.storage import open_pdf_local
 from app.nlp.entities import extract_entities
 from app.nlp.classification import classify_case
 from app.nlp.sections import detect_sections
@@ -130,7 +131,10 @@ def process_document(document_id: str):
         doc.status = "processing"
         doc.processing_started_at = datetime.now(timezone.utc)
         db.commit()
-        t0=time.perf_counter(); pages = extract_pdf(doc.file_path); logger.info("stage=pdf_extract document_id=%s duration_ms=%d", document_id, int((time.perf_counter()-t0)*1000))
+        t0=time.perf_counter()
+        with open_pdf_local(doc.file_path) as local_pdf:
+            pages = extract_pdf(local_pdf)
+        logger.info("stage=pdf_extract document_id=%s duration_ms=%d", document_id, int((time.perf_counter()-t0)*1000))
         doc.page_count = len(pages)
         all_text = "\n\n".join(p["text"] for p in pages)
         t0=time.perf_counter(); category, confidence = classify_case(all_text); logger.info("stage=classification document_id=%s duration_ms=%d", document_id, int((time.perf_counter()-t0)*1000))
