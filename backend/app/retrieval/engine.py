@@ -62,6 +62,8 @@ def _load_sentence_model(name: str):
 
 def get_embedding_model():
     global _model
+    if not settings.ENABLE_EMBEDDINGS:
+        return HashingEmbedder(settings.EMBEDDING_DIMENSION)
     if _model is None:
         with _lock:
             if _model is None:
@@ -89,6 +91,8 @@ def get_embedding_model():
 
 def get_reranker():
     global _reranker, _reranker_failed
+    if not settings.ENABLE_RERANKER:
+        return None
     if _reranker is None and not _reranker_failed:
         with _lock:
             if _reranker is None and not _reranker_failed:

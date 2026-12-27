@@ -15,7 +15,7 @@ _unavailable = False
 
 def extract_legal_entities(text):
     global _unavailable
-    if _unavailable:
+    if not settings.ENABLE_LEGAL_TRANSFORMER_NLP or _unavailable:
         return [e.__dict__ for e in baseline_entities(text)], "baseline-regex-v1"
     try:
         outputs=_pipeline()(text[:settings.LEGAL_NER_MAX_CHARS])

@@ -29,9 +29,12 @@ class Settings(BaseSettings):
     COOKIE_DOMAIN: str | None = None
 
     MAX_UPLOAD_MB: int = 15
-    # Persistent local disk storage (on Render Persistent Disk: /var/data/lawsync/uploads)
+    # Storage backend: "local" (dev / Render disk) or "supabase" (Supabase Storage)
     STORAGE_BACKEND: str = "local"
     STORAGE_LOCAL_PATH: str = ""
+    SUPABASE_URL: str = ""
+    SUPABASE_SECRET_KEY: str = ""
+    SUPABASE_BUCKET: str = "lawsync-documents"
     UPLOAD_DIR: str = "../data/uploads"
     PROCESSED_DIR: str = "../data/processed"
 
@@ -44,6 +47,7 @@ class Settings(BaseSettings):
     RETRIEVAL_TOP_K: int = 10
     RRF_K: int = 60
     ENABLE_EMBEDDINGS: bool = True
+    ENABLE_RERANKER: bool = False
 
     LLM_PROVIDER: str = "openai-compatible"
     LLM_API_KEY: str = ""
@@ -134,9 +138,17 @@ class Settings(BaseSettings):
             errors.append("EVALUATOR_API_KEY must be set to a non-placeholder secret in production.")
         if self.effective_cookie_samesite == "none" and not self.effective_cookie_secure:
             errors.append("COOKIE_SECURE=true is required when COOKIE_SAMESITE=none.")
-        if self.STORAGE_BACKEND.strip().lower() != "local":
-            errors.append("STORAGE_BACKEND must be 'local' (Render Persistent Disk).")
-        if self.USE_WORKER:
+        backend = self.STORAGE_BACKEND.strip().lower()
+        if backend not in {"local", "supabase"}:
+            errors.append("STORAGE_BACKEND must be 'local' or 'supabase'.")
+        elif backend == "supabase":
+            if not self.SUPABASE_URL.strip():
+                errors.append("SUPABASE_URL is required when STORAGE_BACKEND=supabase.")
+            if not self.SUPABASE_SECRET_KEY.strip():
+                errors.append("SUPABASE_SECRET_KEY is required when STORAGE_BACKEND=supabase.")
+            if not self.SUPABASE_BUCKET.strip():
+                errors.append("SUPABASE_BUCKET is required when STORAGE_BACKEND=supabase.")
+        elif self.USE_WORKER:
             errors.append(
                 "USE_WORKER=true is not compatible with a single-service Render Persistent Disk; "
                 "set USE_WORKER=false so uploads and processing share the mounted disk."

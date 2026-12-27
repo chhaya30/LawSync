@@ -4,13 +4,9 @@ services:
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    plan: standard
+    plan: free
     healthCheckPath: /api/v1/health
     autoDeploy: true
-    disk:
-      name: lawsync-data
-      mountPath: /var/data/lawsync
-      sizeGB: 5
     envVars:
       - key: ENVIRONMENT
         value: production
@@ -31,11 +27,19 @@ services:
       - key: AUTH_SECRET
         generateValue: true
       - key: STORAGE_BACKEND
-        value: local
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_BUCKET
+        value: lawsync-documents
+      - key: UPLOAD_DIR
+        value: /tmp/lawsync/uploads
       - key: STORAGE_LOCAL_PATH
-        value: /var/data/lawsync/uploads
+        value: /tmp/lawsync/uploads
       - key: PROCESSED_DIR
-        value: /var/data/lawsync/processed
+        value: /tmp/lawsync/processed
       - key: USE_WORKER
         value: "false"
       - key: LLM_PROVIDER
@@ -47,9 +51,11 @@ services:
       - key: LLM_BASE_URL
         value: https://api.openai.com/v1
       - key: ENABLE_EMBEDDINGS
-        value: "true"
+        value: "false"
+      - key: ENABLE_RERANKER
+        value: "false"
       - key: ENABLE_LEGAL_TRANSFORMER_NLP
-        value: "true"
+        value: "false"
       - key: RATE_LIMIT_PER_MINUTE
         value: "60"
       - key: LOG_LEVEL
